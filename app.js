@@ -5,6 +5,7 @@
   const DAY_MS = 86_400_000;
   const TOTAL_DAYS = 14;
   const GOAL = 10;
+  const INITIAL_START_DATE = "2026-07-30";
 
   const elements = {
     welcomeView: document.querySelector("#welcomeView"),
@@ -89,8 +90,7 @@
     );
   }
 
-  function createExperiment() {
-    const startDate = addDays(localDateKey(), 1);
+  function createExperiment(startDate = localDateKey()) {
     return {
       id: `${startDate}-${Date.now()}`,
       startDate,
@@ -109,10 +109,23 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return emptyState();
       const parsed = JSON.parse(raw);
-      return validateData(parsed) ? parsed : emptyState();
+      if (!validateData(parsed)) return emptyState();
+      const migrated = migrateInitialStartDate(parsed);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+      return migrated;
     } catch {
       return emptyState();
     }
+  }
+
+  function migrateInitialStartDate(data) {
+    if (!data.active || data.active.startDate !== "2026-07-29") return data;
+
+    data.active.startDate = INITIAL_START_DATE;
+    data.active.days.forEach((day, index) => {
+      day.date = addDays(INITIAL_START_DATE, index);
+    });
+    return data;
   }
 
   function saveState() {
@@ -306,10 +319,12 @@
     elements.progressFill.style.width = `${Math.min(successCount / GOAL, 1) * 100}%`;
     elements.progressTrack.setAttribute("aria-valuenow", String(successCount));
     elements.motivationText.textContent =
-      todayIndex < 0 ? "Эксперимент начнётся завтра." : motivationFor(successCount);
+      todayIndex < 0
+        ? `Эксперимент начнётся ${formatLongDate(experiment.startDate)}.`
+        : motivationFor(successCount);
     elements.currentDayLabel.textContent =
       todayIndex < 0
-        ? "Старт завтра"
+        ? `Начало ${formatLongDate(experiment.startDate)}`
         : todayIndex >= TOTAL_DAYS
         ? "14 дней завершены"
         : `День ${Math.max(1, todayIndex + 1)} из ${TOTAL_DAYS}`;
@@ -559,7 +574,8 @@
   }
 
   elements.startButton.addEventListener("click", () => {
-    state.active = createExperiment();
+    const startDate = localDateKey() < INITIAL_START_DATE ? INITIAL_START_DATE : localDateKey();
+    state.active = createExperiment(startDate);
     saveState();
     elements.wakeTime.value = currentTime();
     render();
